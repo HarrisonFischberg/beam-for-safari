@@ -56,20 +56,36 @@
   }
 
   // Everything that must happen inside the click's user gesture: no await anywhere on this path.
-  // io: { videos, srcUrl, hitIds, inspect(id), prepare(id), openPicker(id) }  -> { ok, reason?, id? , error? }
+  // io: { videos, srcUrl, hitIds, inspect(id), prepare(id), openPicker(id), rescue?(id) }  -> { ok, reason?, id?, error? }
   function castFlow(io) {
     const id = R.resolveTarget({ videos: io.videos, srcUrl: io.srcUrl, hitIds: io.hitIds });
     if (id === null) return { ok: false, reason: 'no-video' };
-    const reason = X.classify(io.inspect(id), { mediaSourceUnsupported: MEDIA_SOURCE_UNSUPPORTED });
-    if (reason) return { ok: false, reason, id };
+    let reason = X.classify(io.inspect(id), { mediaSourceUnsupported: MEDIA_SOURCE_UNSUPPORTED });
+    // MediaSource rescue: a blob: src is only a stand-in — the page fetched real network URLs behind it
+    // (lib/rescue.js picks one from Resource Timing). io.rescue(id) swaps in something castable for this id
+    // (a pre-warmed shadow <video>, or the original's own swapped src) and returns { ok } when it did;
+    // the video is then re-checked, so a not-yet-loaded replacement becomes 'not-ready' with its retry action
+    // instead of the now-false "AirPlay cannot send". Still all synchronous inside the gesture.
+    let rescued = false;
+    if (reason === 'media-source' && typeof io.rescue === 'function') {
+      const r = io.rescue(id);
+      if (r && r.ok) { rescued = true; reason = X.classify(io.inspect(id), { mediaSourceUnsupported: MEDIA_SOURCE_UNSUPPORTED }); }
+    }
+    if (reason) return withRescued({ ok: false, reason, id }, rescued);
     io.prepare(id);
     try {
       io.openPicker(id);
     } catch (e) {
-      return { ok: false, reason: 'picker-failed', id, error: String(e) };
+      return withRescued({ ok: false, reason: 'picker-failed', id, error: String(e) }, rescued);
     }
-    return { ok: true, id };
+    return withRescued({ ok: true, id }, rescued);
   }
 
-  return { castFlow, factsOf, prepare };
+  // Only stamped when a rescue actually happened, so untouched flows keep their exact result shape.
+  function withRescued(result, rescued) {
+    if (rescued) result.rescued = true;
+    return result;
+  }
+
+  return { castFlow, factsOf, prepare, hasAirPlayAlternate };
 });

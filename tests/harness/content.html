@@ -10,8 +10,9 @@ const c = new URLSearchParams(location.search).get('case') || 'normal';
 document.getElementById('t').textContent = 'case: ' + c;
 const SRC = '../../fixtures/media/sample.mp4', stage = document.getElementById('stage');
 const attrs = { normal: '', 'site-off': 'disableremoteplayback x-webkit-airplay="deny"', noload: '', overlay: '', protected: '', blocker: '' };
-if (c === 'blob' || c === 'blob-alt') { // a real MediaSource video, with or without an HLS alternate (no data needed: the check runs before readiness)
+if (c === 'blob' || c === 'blob-alt') { // a real MediaSource video, with or without an HLS alternate. The fetch makes sample.mp4 visible in Resource Timing so the rescue path has a direct URL to find behind the blob.
   const v = document.createElement('video'); v.id = 'v'; v.controls = true; const ms = new MediaSource(); const blob = URL.createObjectURL(ms);
+  fetch(SRC).catch(() => {});
   if (c === 'blob') v.src = blob; else { const a = document.createElement('source'); a.src = blob; a.type = 'video/mp4'; const b = document.createElement('source'); b.src = 'x.m3u8'; b.type = 'application/vnd.apple.mpegurl'; v.append(a, b); }
   stage.append(v);
 } else if (c !== 'none') stage.innerHTML = `<div class="wrap"><video id="v" controls ${c === 'noload' ? '' : 'src="' + SRC + '" preload="auto"'} ${attrs[c] || ''}></video>${c === 'overlay' || c === 'blocker' ? '<div class="ov" id="ov"></div>' : ''}</div>${c === 'blocker' ? '<p id="away">text away from the video</p>' : ''}`;
@@ -25,7 +26,7 @@ HTMLVideoElement.prototype.webkitShowPlaybackTargetPicker = function () { window
 window.browser = { storage: { local: { get: async () => ({}), set: async () => {} } }, runtime: { id: 'stub', sendMessage: async () => (await (await fetch('../../extension/design/tokens.css')).text()) + '\n' + (await (await fetch('../../extension/design/components.css')).text()), onMessage: { addListener: (fn) => { window.__handler = fn; } } } };
 window.__send = (srcUrl) => window.__handler({ type: 'beam', srcUrl }, { id: 'stub' });
 const load = (s) => new Promise((r) => { const e = document.createElement('script'); e.src = s; e.onload = r; document.body.append(e); });
-(async () => { for (const f of ['resolve', 'reasons', 'cast', 'theme', 'pill']) await load('../../extension/lib/' + f + '.js'); await load('../../extension/content.js');
+(async () => { for (const f of ['resolve', 'reasons', 'rescue', 'cast', 'theme', 'pill']) await load('../../extension/lib/' + f + '.js'); await load('../../extension/content.js');
   if (c === 'protected') document.getElementById('v').dispatchEvent(new Event('encrypted')); // after content.js is listening
   window.__ready = true; })();
 </script></body></html>

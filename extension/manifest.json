@@ -8,6 +8,6 @@
   "permissions": ["contextMenus", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": { "scripts": ["background.js"] },
-  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["lib/resolve.js", "lib/reasons.js", "lib/cast.js", "lib/theme.js", "lib/pill.js", "content.js"], "all_frames": true, "run_at": "document_idle" }],
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["lib/resolve.js", "lib/reasons.js", "lib/rescue.js", "lib/cast.js", "lib/theme.js", "lib/pill.js", "content.js"], "all_frames": true, "run_at": "document_idle" }],
   "action": { "default_title": "Beam to Apple TV", "default_popup": "popup.html", "default_icon": { "16": "images/toolbar-light-16.png", "32": "images/toolbar-light-32.png", "64": "images/toolbar-light-64.png" } }
 }

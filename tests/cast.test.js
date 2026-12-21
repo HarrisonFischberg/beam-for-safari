@@ -112,6 +112,38 @@ test('media-source: a blob video with no HLS alternate is refused untouched; wit
   assert.equal(castFlow(withAlt.io).ok, true);
 });
 
+const blobFacts = { readyState: 4, srcIsBlob: true, hasAirPlayAlternate: false };
+
+test('rescue retargets a media-source video to its direct source, then beams it once', () => {
+  const facts = [blobFacts, { readyState: 4, srcIsBlob: false }]; // after rescue the shadow is real media
+  let n = 0;
+  const { calls, io: i } = io({ inspect: () => facts[n++], rescue: (id) => { calls.push(['rescue', id]); return { ok: true }; } });
+  assert.deepEqual(castFlow(i), { ok: true, id: 'a', rescued: true });
+  assert.deepEqual(calls, [['rescue', 'a'], ['prepare', 'a'], ['picker', 'a']]);
+});
+
+test('a rescue that finds nothing leaves the media-source refusal exactly as before', () => {
+  const { calls, io: i } = io({ inspect: () => blobFacts, rescue: () => null });
+  assert.deepEqual(castFlow(i), { ok: false, reason: 'media-source', id: 'a' }); // no `rescued` stamp
+  assert.deepEqual(calls, []);
+});
+
+test('swapping to a not-yet-loaded direct URL turns the refusal into not-ready with its retry action', () => {
+  const facts = [blobFacts, { readyState: 0 }]; // original src swapped mid-gesture, still loading
+  let n = 0;
+  const { calls, io: i } = io({ inspect: () => facts[n++], rescue: () => ({ ok: true }) });
+  assert.deepEqual(castFlow(i), { ok: false, reason: 'not-ready', id: 'a', rescued: true });
+  assert.deepEqual(calls, []); // no picker on a video with no metadata yet
+});
+
+test('rescue is consulted only for media-source videos, and never when io has no rescue adapter', () => {
+  let called = 0;
+  const count = () => { called++; return { ok: true }; };
+  castFlow(io({ inspect: () => ({ readyState: 4 }), rescue: count }).io); // direct URL, nothing to rescue
+  assert.equal(called, 0);
+  castFlow(io({ inspect: () => blobFacts })).ok === false; // no io.rescue at all: unchanged refusal
+});
+
 test('factsOf finds an HLS alternate by type or by .m3u8 url, and nothing else', () => {
   const withSources = (list) => ({ readyState: 4, currentSrc: 'blob:http://x/1', querySelectorAll: () => list });
   assert.equal(factsOf(withSources([{ type: 'video/mp4', src: 'blob:http://x/1' }, { type: 'application/vnd.apple.mpegurl', src: 'https://x/a' }])).hasAirPlayAlternate, true);
